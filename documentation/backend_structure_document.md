@@ -1,179 +1,207 @@
-# Backend Structure Document
+# ai-trading-benchmark-platform Backend Structure Document
 
-This document outlines the backend architecture, hosting, and infrastructure for the **codeguide-starter** project. It uses plain language so anyone can understand how the backend is set up and how it supports the application.
+This document outlines the backend architecture, database setup, API design, hosting, infrastructure, security, and maintenance practices for the ai-trading-benchmark-platform. It’s written in everyday language to help anyone understand how the system is put together.
 
 ## 1. Backend Architecture
 
-- **Framework and Design Pattern**
-  - We use **Next.js API Routes** to handle all server-side logic. These routes live alongside the frontend code in the same repository, making development and deployment simpler.
-  - The backend follows a **layered pattern**:
-    1. **API Layer**: Receives requests (login, registration, data fetch).  
-    2. **Service Layer**: Contains the core business logic (user validation, password hashing).  
-    3. **Data Access Layer**: Talks to the database via a simple ORM (e.g., Prisma or TypeORM).
+**Overview**
 
-- **Scalability**
-  - Stateless API routes can scale horizontally—new instances can spin up on demand.  
-  - We can add caching or a message queue (e.g., Redis or RabbitMQ) without changing the core code.
+- The backend is built on **Next.js** using the App Router. It handles both server-side rendering and API routes in one unified codebase.
+- We follow a **component-based** pattern: each piece of functionality lives in its own folder or file, making the code easy to navigate and extend.
+- We use **Server Components** to render static or data-driven pages for speed, and **Client Components** for interactive parts like real-time charts.
 
-- **Maintainability**
-  - Code for each feature is grouped by route (authentication, dashboard).  
-  - A service layer separates complex logic from request handling.
+**Scalability, Maintainability, Performance**
 
-- **Performance**
-  - Lightweight Node.js handlers keep response times low.  
-  - Future use of database connection pooling and Redis for caching repeated queries.
+- **Containerization**: Every service (app, database, agents) runs in its own Docker container. We can scale individual parts independently.
+- **Microservices-ready**: The code is organized so we can split out agent runners, data fetchers, or background jobs into separate services without a major refactor.
+- **Type Safety**: TypeScript and Drizzle ORM ensure we catch mistakes at compile time, which makes maintaining and extending the code safer.
+- **Caching & Queueing**: Plans to integrate Redis for caching and a message queue (e.g., RabbitMQ or BullMQ) for background tasks keep the user-facing app snappy.
 
 ## 2. Database Management
 
-- **Database Choice**
-  - We recommend **PostgreSQL** for structured data and reliable transactions.  
-  - In-memory caching can be added later with **Redis** for session tokens or frequently read data.
+**Technology Choices**
 
-- **Data Storage and Access**
-  - Use an ORM like **Prisma** or **TypeORM** to map JavaScript/TypeScript objects to database tables.
-  - Connection pooling ensures efficient use of database connections under load.
-  - Migrations track schema changes over time, keeping development, staging, and production in sync.
+- PostgreSQL (relational) for core data: users, agents, trades, benchmarks, portfolios, API keys.
+- Drizzle ORM for type-safe, SQL-style queries in TypeScript.
 
-- **Data Practices**
-  - Passwords are never stored in plain text—they are salted and hashed with **bcrypt** before saving.
-  - All outgoing data is typed and validated to prevent malformed records.
+**Data Handling**
+
+- Data is organized into clear tables with meaningful relationships (one user owns many agents, one agent has many trades).
+- Drizzle migrations keep schemas in version control, so database changes are tracked and reversible.
+- Sensitive fields (API keys, secrets) are encrypted before storage.
+
+**Future Considerations**
+
+- **Time-series database** (e.g., TimescaleDB or InfluxDB) could be added alongside PostgreSQL to handle high-frequency market data more efficiently.
 
 ## 3. Database Schema
 
-### Human-Readable Format
+Below is a human-readable summary of the key tables, followed by SQL definitions.
 
-- **Users**
-  - **id**: Unique identifier  
-  - **email**: User’s email address (unique)  
-  - **password_hash**: Securely hashed password  
-  - **created_at**: Account creation timestamp
+**Tables and Relationships**
 
-- **Sessions**
-  - **id**: Unique session record  
-  - **user_id**: Links to a user  
-  - **token**: Random string for authentication  
-  - **expires_at**: When the token stops working  
-  - **created_at**: When the session was created
+- **Users**: store user credentials and profiles.
+- **Sessions**: track active user sessions for authentication.
+- **Agents**: configuration and status of AI trading agents.
+- **Trades**: records of individual trade executions by agents.
+- **Benchmarks**: performance metrics aggregated over time.
+- **Portfolios**: snapshots of asset holdings per agent.
+- **APIKeys**: encrypted keys for programmatic agent access.
 
-- **DashboardItems** *(optional for dynamic data)*
-  - **id**: Unique record  
-  - **title**: Item title  
-  - **content**: Item details  
-  - **created_at**: When the item was added
+**PostgreSQL Schema**
 
-### SQL Schema (PostgreSQL)
 ```sql
 -- Users table
 CREATE TABLE users (
-  id SERIAL PRIMARY KEY,
-  email VARCHAR(255) UNIQUE NOT NULL,
-  password_hash VARCHAR(255) NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+  id UUID PRIMARY KEY,
+  email TEXT UNIQUE NOT NULL,
+  hashed_password TEXT NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 
 -- Sessions table
 CREATE TABLE sessions (
-  id SERIAL PRIMARY KEY,
-  user_id INT REFERENCES users(id) ON DELETE CASCADE,
-  token VARCHAR(255) UNIQUE NOT NULL,
-  expires_at TIMESTAMPTZ NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+  id UUID PRIMARY KEY,
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  token TEXT UNIQUE NOT NULL,
+  expires_at TIMESTAMP WITH TIME ZONE NOT NULL
 );
 
--- Dashboard items table
-CREATE TABLE dashboard_items (
-  id SERIAL PRIMARY KEY,
-  title TEXT NOT NULL,
-  content TEXT,
-  created_at TIMESTAMPTZ DEFAULT now()
+-- Agents table
+CREATE TABLE agents (
+  id UUID PRIMARY KEY,
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  strategy JSONB NOT NULL,
+  status TEXT NOT NULL,
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Trades table
+CREATE TABLE trades (
+  id UUID PRIMARY KEY,
+  agent_id UUID REFERENCES agents(id) ON DELETE CASCADE,
+  timestamp TIMESTAMP WITH TIME ZONE NOT NULL,
+  symbol TEXT NOT NULL,
+  side TEXT NOT NULL,
+  quantity NUMERIC NOT NULL,
+  price NUMERIC NOT NULL
+);
+
+-- Benchmarks table
+CREATE TABLE benchmarks (
+  id UUID PRIMARY KEY,
+  agent_id UUID REFERENCES agents(id) ON DELETE CASCADE,
+  period TEXT NOT NULL,
+  return_pct NUMERIC NOT NULL,
+  sharpe_ratio NUMERIC,
+  recorded_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- Portfolios table
+CREATE TABLE portfolios (
+  id UUID PRIMARY KEY,
+  agent_id UUID REFERENCES agents(id) ON DELETE CASCADE,
+  holdings JSONB NOT NULL,
+  value NUMERIC NOT NULL,
+  recorded_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+-- API Keys table
+CREATE TABLE api_keys (
+  id UUID PRIMARY KEY,
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  key TEXT NOT NULL,         -- encrypted
+  created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
 ```  
 
 ## 4. API Design and Endpoints
 
-- **Approach**: We follow a **RESTful** style, grouping related endpoints under `/api` directories.
+We follow a RESTful approach using Next.js API routes. All API routes live under `/app/api/`.
 
-- **Key Endpoints**
-  - `POST /api/auth/register`  
-    • Accepts `{ email, password }`  
-    • Creates a new user and issues a session token  
-  - `POST /api/auth/login`  
-    • Accepts `{ email, password }`  
-    • Verifies credentials and returns a session token  
-  - `POST /api/auth/logout`  
-    • Invalidates the session token on the server  
-  - `GET /api/dashboard/data`  
-    • Requires a valid session  
-    • Returns user-specific data or dashboard items  
+**Authentication**
 
-- **Communication**
-  - Frontend sends JSON requests; backend replies with JSON and appropriate HTTP status codes.  
-  - Protected routes check for a valid session token (in cookies or Authorization header).
+- `POST /api/auth/signup` – register a new user.
+- `POST /api/auth/signin` – sign in and get a session token.
+- `POST /api/auth/signout` – end the session.
+
+**Agent Management**
+
+- `POST /api/agents` – create a new trading agent.
+- `GET /api/agents` – list all agents for the current user.
+- `GET /api/agents/:id` – get details for a single agent.
+- `PUT /api/agents/:id` – update an agent’s configuration.
+- `DELETE /api/agents/:id` – remove an agent.
+
+**Trading and Performance**
+
+- `GET /api/agents/:id/trades` – fetch trade history for an agent.
+- `GET /api/agents/:id/benchmarks` – fetch benchmark metrics.
+- `GET /api/agents/:id/portfolio` – get the latest portfolio snapshot.
+
+**Real-Time Updates**
+
+- **WebSocket** or **SSE** endpoints under `/api/realtime/` for live P&L and market data streams.
 
 ## 5. Hosting Solutions
 
-- **Cloud Provider**:  
-  - **Vercel** (recommended) offers seamless Next.js deployments, auto-scaling, and built-in CDN.  
-  - Alternatively, **Netlify** or any Node.js-capable host will work.
+**Container-based Deployment**
 
-- **Benefits**
-  - **Reliability**: Global servers and failover across regions.  
-  - **Scalability**: Auto-scale serverless functions based on traffic.  
-  - **Cost-Effectiveness**: Pay-per-use model means low cost for small projects.
+- We use **Docker** and **docker-compose** for both development and production.
+
+**Cloud Providers**
+
+- Can run on AWS (ECS or EKS), Google Cloud (GKE), or Azure (AKS). The Docker setup is cloud-agnostic.
+
+**Benefits**
+
+- **Reliability**: Containers isolate services, reducing risk of interference.
+- **Scalability**: Spin up more web or agent containers under a load balancer.
+- **Cost-Effectiveness**: Pay only for the resources you need; scale down outside market hours.
 
 ## 6. Infrastructure Components
 
-- **Load Balancer**
-  - Provided by the hosting platform—distributes API requests across function instances.
+- **Load Balancer** (e.g., AWS ALB) distributes web traffic across multiple containers.
+- **Caching**: Redis for session storage and caching frequent database queries.
+- **Message Queue**: RabbitMQ or BullMQ for background jobs (data fetching, trade execution).
+- **CDN** (e.g., Cloudflare) for serving static assets (UI, charts, scripts) with low latency.
+- **Secrets Manager** (e.g., AWS Secrets Manager, HashiCorp Vault) to store database credentials and API keys.
 
-- **CDN (Content Delivery Network)**
-  - Vercel’s global edge network caches static assets (CSS, JS, images) for faster page loads.
-
-- **Caching**
-  - **Redis** (optional) for session storage or caching dashboard queries to reduce database load.
-
-- **Object Storage**
-  - For file uploads or backups, integrate with AWS S3 or similar services.
-
-- **Message Queue**
-  - In future, use **RabbitMQ** or **Kafka** for background tasks (e.g., email notifications).
+These components work together to make the platform fast, reliable, and responsive.
 
 ## 7. Security Measures
 
-- **Authentication & Authorization**
-  - Passwords hashed with **bcrypt** and salted.  
-  - Session tokens stored in secure, HttpOnly cookies or Authorization headers.  
-  - Protected endpoints verify tokens before proceeding.
-
-- **Data Encryption**
-  - **HTTPS/TLS** encrypts data in transit.  
-  - Database connections use SSL to encrypt data between the app and the database.
-
-- **Input Validation**
-  - Every incoming request is validated (e.g., valid email format, password length) to prevent SQL injection or other attacks.
-
-- **Web Security Best Practices**
-  - Enable **CORS** policies to limit allowed origins.  
-  - Use **CSRF tokens** or same-site cookies to prevent cross-site requests.  
-  - Set secure headers with **Helmet** or a similar middleware.
+- **Authentication**: Better Auth handles sign-in, sign-up, and session management.
+- **Authorization**: Each API call checks the user’s session and ensures they only access their own data.
+- **Data Encryption**:
+  - In transit via HTTPS/TLS.
+  - At rest for sensitive fields (API keys, secrets).
+- **Input Validation**: Use a schema validation library (e.g., Zod) to guard against invalid or malicious data.
+- **Rate Limiting**: Prevent abuse of public endpoints (e.g., sign-in, sign-up).
+- **Security Headers**: Helmet or Next.js built-in headers to protect against XSS, clickjacking, and other attacks.
 
 ## 8. Monitoring and Maintenance
 
-- **Performance Monitoring**
-  - Integrate **Sentry** or **LogRocket** for real-time crash reporting and performance tracing.  
-  - Use Vercel’s built-in analytics to track request latencies and error rates.
+**Monitoring Tools**
 
-- **Logging**
-  - Structured logs (JSON) for all API requests and errors, shipped to a log management service like **Datadog** or **Logflare**.
+- **Prometheus & Grafana** for metrics (CPU, memory, request rates).
+- **Sentry** for error tracking and alerting.
+- **ELK Stack** (Elasticsearch, Logstash, Kibana) or a hosted logging solution for centralized logs.
 
-- **Health Checks**
-  - Define a `/health` endpoint that returns a 200 status if the service is up and the database is reachable.
+**Maintenance Practices**
 
-- **Maintenance Strategies**
-  - Automated migrations run on deploy to keep the database schema up to date.  
-  - Scheduled dependency audits and security scans (e.g., `npm audit`).
-  - Regular backups of the database (daily or weekly depending on usage).
+- **Automated Backups**: Daily dumps of PostgreSQL to an off-site storage bucket.
+- **Schema Migrations**: Versioned with Drizzle; automated on deployment.
+- **Dependency Updates**: Regular checks and security patching via Dependabot or similar.
+- **Health Checks**: Kubernetes or cloud provider health probes restart unhealthy containers.
 
 ## 9. Conclusion and Overall Backend Summary
 
-The backend for **codeguide-starter** is built on Next.js API Routes and Node.js, paired with PostgreSQL for data and optional Redis for caching. It follows a clear layered architecture that keeps code easy to maintain and extend. With RESTful endpoints for authentication and data, secure practices like password hashing and HTTPS, and hosting on Vercel for scalability and global performance, this setup meets the project’s goals for a fast, secure, and developer-friendly foundation. Future enhancements—such as background job queues, advanced monitoring, or richer data models—can be added without disrupting the core structure.
+This backend is a solid, production-ready foundation for an AI trading benchmark platform:
+
+- It combines **Next.js** for unified server and API logic, **PostgreSQL** with **Drizzle** for reliable data storage, and **Docker** for consistent deployments.
+- It’s designed to scale: you can add agent runners, background jobs, and high-frequency data pipelines without major rewrites.
+- Security, monitoring, and maintenance are baked in, reducing operational risk.
+
+With this setup, you’re ready to focus on the core innovation—building and benchmarking AI trading agents—while the backend handles authentication, data persistence, scalability, and reliability.

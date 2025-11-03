@@ -1,117 +1,85 @@
-# Project Requirements Document: codeguide-starter
-
----
+# Project Requirements Document (PRD)
 
 ## 1. Project Overview
+This project is an AI Trading Benchmark Platform that lets users create, configure, deploy, and monitor autonomous trading agents in a unified web interface. Think of it as a place where anyone—from hobbyist quants to professional traders—can spin up AI-driven strategies, run them against live or historical market data, and compare performance on leaderboards. By bundling agent orchestration, real-time data visualization, and secure user management, the platform solves the problem of scattered tools and manual setups when testing and benchmarking trading algorithms.
 
-The **codeguide-starter** project is a boilerplate web application that provides a ready-made foundation for any web project requiring secure user authentication and a post-login dashboard. It sets up the common building blocks—sign-up and sign-in pages, API routes to handle registration and login, and a simple dashboard interface driven by static data. By delivering this skeleton, it accelerates development time and ensures best practices are in place from day one.
-
-This starter kit is being built to solve the friction developers face when setting up repeated common tasks: credential handling, session management, page routing, and theming. Key objectives include: 1) delivering a fully working authentication flow (registration & login), 2) providing a gated dashboard area upon successful login, 3) establishing a clear, maintainable project structure using Next.js and TypeScript, and 4) demonstrating a clean theming approach with global and section-specific CSS. Success is measured by having an end-to-end login journey in under 200 lines of code and zero runtime type errors.
-
----
+We’re building this platform to streamline the end-to-end workflow of AI-based trading research and deployment. The key objectives are to provide secure user authentication, a responsive dashboard for managing agents, real-time performance updates, and an extensible microservice architecture so new features (like adding new data feeds or backtesting) can be plugged in down the road. Success will be measured by user feedback on ease of agent setup, accuracy and timeliness of data updates, and system reliability under load.
 
 ## 2. In-Scope vs. Out-of-Scope
 
 ### In-Scope (Version 1)
-- User registration (sign-up) form with validation
-- User login (sign-in) form with validation
-- Next.js API routes under `/api/auth/route.ts` handling:
-  - Credential validation
-  - Password hashing (e.g., bcrypt)
-  - Session creation or JWT issuance
-- Protected dashboard pages under `/dashboard`:
-  - `layout.tsx` wrapping dashboard content
-  - `page.tsx` rendering static data from `data.json`
-- Global application layout in `/app/layout.tsx`
-- Basic styling via `globals.css` and `dashboard/theme.css`
-- TypeScript strict mode enabled
+- User sign-up, sign-in, and session management using Better Auth.
+- Protected dashboard with sidebar navigation and main content area.
+- UI components from shadcn/ui (Radix UI + Tailwind CSS) for layouts, cards, charts placeholders.
+- Basic database schemas (Users, Agents, Trades, Benchmarks) in PostgreSQL via Drizzle ORM.
+- API routes for:
+  - User authentication
+  - Creating, reading, updating, deleting (CRUD) agents
+  - Fetching live performance data
+- Containerized deployment (Docker) for web app, database, and agent runners.
+- Real-time updates using WebSockets or Server-Sent Events (SSE) for live P&L and metrics.
+- Light/dark theme switching with next-themes.
 
-### Out-of-Scope (Later Phases)
-- Integration with a real database (PostgreSQL, MongoDB, etc.)
-- Advanced authentication flows (password reset, email verification, MFA)
-- Role-based access control (RBAC)
-- Multi-tenant or white-label theming
-- Unit, integration, or end-to-end testing suites
-- CI/CD pipeline and production deployment scripts
-
----
+### Out-of-Scope (Future Phases)
+- Historical backtesting engine against past market data.
+- Multiple exchange connectors beyond a single sample (e.g., Binance or Coinbase).
+- Time-series database (TimescaleDB) or specialized financial database.
+- Advanced risk management or portfolio optimization features.
+- Mobile app or native client.
+- Social features (sharing strategies, commenting).
+- AI model training workflows—this version assumes pre-built strategy code.
 
 ## 3. User Flow
+When a new visitor arrives, they’re greeted by a signup/login page. After creating an account or logging in, they land on the Dashboard page. The left sidebar displays navigation links: “My Agents,” “New Agent,” “Leaderboard,” and “Settings.” The main area shows a summary of existing agents in card format, each card displaying key stats like current P&L, status (running/stopped), and a quick link to view details.
 
-A new visitor lands on the root URL and sees a welcome page with options to **Sign Up** or **Sign In**. If they choose Sign Up, they fill in their email, password, and hit “Create Account.” The form submits to `/api/auth/route.ts`, which hashes the password, creates a new user session or token, and redirects them to the dashboard. If any input is invalid, an inline error message explains the issue (e.g., “Password too short”).
-
-Once authenticated, the user is taken to the `/dashboard` route. Here they see a sidebar or header defined by `dashboard/layout.tsx`, and the main panel pulls in static data from `data.json`. They can log out (if that control is present), but otherwise their entire session is managed by server-side cookies or tokens. Returning users go directly to Sign In, submit credentials, and upon success they land back on `/dashboard`. Any unauthorized access to `/dashboard` redirects back to Sign In.
-
----
+To launch a new agent, the user clicks “New Agent,” which opens a form wizard. They enter a name, select a base strategy or upload their own code, and provide API keys for market data/trading. Upon submission, the platform calls the `/api/agents/create` endpoint, stores the configuration, and spins up a Docker container for that agent. The user is then redirected back to “My Agents,” where the new agent’s card updates in real time via WebSockets. If they click into an agent’s detail view, they see live charts, trade logs, and buttons to pause, resume, or delete the agent.
 
 ## 4. Core Features
-
-- **Sign-Up Page (`/app/sign-up/page.tsx`)**: Form fields for email & password, client-side validation, POST to `/api/auth`.
-- **Sign-In Page (`/app/sign-in/page.tsx`)**: Form fields for email & password, client-side validation, POST to `/api/auth`.
-- **Authentication API (`/app/api/auth/route.ts`)**: Handles both registration and login based on HTTP method, integrates password hashing (bcrypt) and session or JWT logic.
-- **Global Layout (`/app/layout.tsx` + `globals.css`)**: Shared header, footer, and CSS resets across all pages.
-- **Dashboard Layout (`/app/dashboard/layout.tsx` + `dashboard/theme.css`)**: Sidebar or top nav for authenticated flows, section-specific styling.
-- **Dashboard Page (`/app/dashboard/page.tsx`)**: Reads `data.json`, renders it as cards or tables.
-- **Static Data Source (`/app/dashboard/data.json`)**: Example dataset to demo dynamic rendering.
-- **TypeScript Configuration**: `tsconfig.json` with strict mode and path aliases (if any).
-
----
+- **Authentication & Session Management**: Secure signup, login, logout flows; protected routes.
+- **Dashboard & Navigation**: Sidebar, header, and main content for agent overview.
+- **Agent Management**: CRUD endpoints (create, read, update, delete) and UI for agents.
+- **Performance Leaderboard**: Global or private leaderboards showing top-performing agents.
+- **Real-Time Data Feed**: WebSockets/SSE for pushing live metrics and trade events.
+- **Database Schemas**: Users, Agents, Trades, Benchmarks defined with Drizzle ORM.
+- **Containerized Agents**: Docker Compose setup to run each agent in isolation.
+- **UI Components**: Cards, tables, forms, charts placeholders from shadcn/ui.
+- **Theme Switching**: Light/dark mode toggle using next-themes.
 
 ## 5. Tech Stack & Tools
-
-- **Framework**: Next.js (App Router) for file-based routing, SSR/SSG, and API routes.
-- **Language**: TypeScript for type safety.
-- **UI Library**: React 18 for component-based UI.
-- **Styling**: Plain CSS via `globals.css` (global reset) and `theme.css` (sectional styling). Can easily migrate to CSS Modules or Tailwind in the future.
-- **Backend**: Node.js runtime provided by Next.js API routes.
-- **Password Hashing**: bcrypt (npm package).
-- **Session/JWT**: NextAuth.js or custom JWT logic (to be decided in implementation).
-- **IDE & Dev Tools**: VS Code with ESLint, Prettier extensions. Optionally, Cursor.ai for AI-assisted coding.
-
----
+- **Frontend**: Next.js (App Router), React, TypeScript
+- **UI Library**: shadcn/ui (Radix UI + Tailwind CSS)
+- **Authentication**: Better Auth library for OAuth/session management
+- **Backend / API**: Next.js API Routes (Node.js, TypeScript)
+- **Database**: PostgreSQL, Drizzle ORM for type-safe schemas & queries
+- **Real-Time**: WebSockets or Server-Sent Events (Node.js `ws` or SSE)
+- **Containerization**: Docker & Docker Compose
+- **Message Queue** *(optional phase)*: RabbitMQ or BullMQ for agent task orchestration
+- **Secrets Management** *(future)*: HashiCorp Vault or AWS Secrets Manager
+- **Monitoring** *(future)*: Prometheus + Grafana, Sentry for error tracking
 
 ## 6. Non-Functional Requirements
-
-- **Performance**: Initial page load under 200 ms on a standard broadband connection. API responses under 300 ms.
-- **Security**:
-  - HTTPS only in production.
-  - Proper CORS, CSRF protection for API routes.
-  - Secure password storage (bcrypt with salt).
-  - No credentials or secrets checked into version control.
-- **Scalability**: Structure must support adding database integration, caching layers, and advanced auth flows without rewiring core app.
-- **Usability**: Forms should give real-time feedback on invalid input. Layout must be responsive (mobile > 320 px).
-- **Maintainability**: Code must adhere to TypeScript strict mode. Linting & formatting enforced by ESLint/Prettier.
-
----
+- **Performance**: Page load times under 2 seconds; real-time update latency under 1 second.
+- **Scalability**: Support 100+ concurrent agents and 1,000+ users with horizontal scaling.
+- **Security**: TLS encryption in transit; store API keys encrypted at rest; OWASP Top Ten mitigation.
+- **Availability**: 99.9% uptime SLA for core dashboard functionality.
+- **Usability**: Simple forms, clear error messages, responsive layout across desktop and tablet.
 
 ## 7. Constraints & Assumptions
-
-- **No Database**: Dashboard uses only `data.json`; real database integration is deferred.
-- **Node Version**: Requires Node.js >= 14.
-- **Next.js Version**: Built on Next.js 13+ App Router.
-- **Authentication**: Assumes availability of bcrypt or NextAuth.js at implementation time.
-- **Hosting**: Targets serverless or Node.js-capable hosting (e.g., Vercel, Netlify).
-- **Browser Support**: Modern evergreen browsers; no IE11 support required.
-
----
+- **Constraints**:
+  - Must run on Node.js 18+ and PostgreSQL 14+.
+  - Docker must be available in target deployment environment.
+  - Exchange API rate limits may restrict data frequency.
+- **Assumptions**:
+  - Users have modern browsers (Chrome, Firefox, Safari).
+  - Each agent’s strategy code is supplied or uses a known template.
+  - Network connectivity is stable for real-time streams.
 
 ## 8. Known Issues & Potential Pitfalls
-
-- **Static Data Limitation**: `data.json` is only for demo. A real API or database will be needed to avoid stale data.
-  *Mitigation*: Define a clear interface for data fetching so swapping to a live endpoint is trivial.
-
-- **Global CSS Conflicts**: Using global styles can lead to unintended overrides.
-  *Mitigation*: Plan to migrate to CSS Modules or utility-first CSS in Phase 2.
-
-- **API Route Ambiguity**: Single `/api/auth/route.ts` handling both sign-up and sign-in could get complex.
-  *Mitigation*: Clearly branch on HTTP method (`POST /register` vs. `POST /login`) or split into separate files.
-
-- **Lack of Testing**: No test suite means regressions can slip in.
-  *Mitigation*: Build a minimal Jest + React Testing Library setup in an early iteration.
-
-- **Error Handling Gaps**: Client and server must handle edge cases (network failures, malformed input).
-  *Mitigation*: Define a standard error response schema and show user-friendly messages.
+- **Exchange Rate Limits**: Hitting API rate limits can stall real-time updates. Mitigation: implement backoff strategies and caching.
+- **Container Orchestration Complexity**: Running many Docker containers can tax resources. Mitigation: use a lightweight orchestrator (e.g., Docker Swarm or Kubernetes) and limit simultaneous agents.
+- **Data Schema Migrations**: Evolving database schemas may require careful migrations. Mitigation: use Drizzle’s migration tooling and version control.
+- **Error Handling in Agents**: Uncaught errors in strategy code could crash containers. Mitigation: wrap agent execution in supervisors with automatic restarts and robust logging.
+- **Real-Time Synchronization**: Keeping multiple clients in sync can be tricky under high load. Mitigation: use a message broker (Redis pub/sub or RabbitMQ) if simple WebSockets hit performance limits.
 
 ---
-
-This PRD should serve as the single source of truth for the AI model or any developer generating the next set of technical documents: Tech Stack Doc, Frontend Guidelines, Backend Structure, App Flow, File Structure, and IDE Rules. It contains all functional and non-functional requirements with no ambiguity, enabling seamless downstream development.
+*This PRD provides a clear, unambiguous blueprint for building and extending a production-ready AI Trading Benchmark Platform. All future frontend guidelines, backend structure docs, and deployment scripts should derive directly from these requirements.*
