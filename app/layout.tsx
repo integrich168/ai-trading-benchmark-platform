@@ -3,6 +3,9 @@ import { Geist, Geist_Mono, Parkinsans } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import "./globals.css";
 
+// Run startup validation to ensure environment variables are properly configured
+import "@/lib/startup";
+
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],
